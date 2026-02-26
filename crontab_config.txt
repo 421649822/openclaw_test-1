@@ -1,0 +1,2 @@
+CRON_TZ=Asia/Shanghai
+00 08 * * * /usr/bin/python3 /Users/jeff/clawd/send_email.py

@@ -1,0 +1,18 @@
+# 忽略 OpenClaw 配置文件
+.openclaw/
+
+# 忽略临时文件和日志
+*.tmp
+*.log
+*.err
+
+# 忽略报告和配置文件
+reports/
+configs/
+
+# 忽略 Python 缓存
+__pycache__/
+*.pyc
+
+# 忽略系统文件
+.DS_Store

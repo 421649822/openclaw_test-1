@@ -1,0 +1,7 @@
+llm:
+  provider: gemini
+  gemini:
+    model: models/gemini-1.5-pro
+    api_key_env: GEMINI_API_KEY
+
+

@@ -1,0 +1,165 @@
+## 邮件发送功能修复方案
+
+### 问题分析
+邮件发送功能失败的主要原因：
+1. 使用了错误的 mailx 命令（未正确配置 SMTP 服务器）
+2. 没有配置正确的身份验证信息
+3. 没有使用 QQ 邮箱的授权码
+
+### 解决方案
+
+#### 1. 配置 QQ 邮箱 SMTP 服务
+
+**步骤 1：开启 SMTP 服务**
+- 登录 QQ 邮箱
+- 点击"设置" → "账户"
+- 找到"POP3/SMTP服务"，点击"开启"
+- 根据提示发送短信验证，获取授权码
+
+**步骤 2：保存授权码**
+- 将获取到的授权码保存到安全位置
+- 我们将使用这个授权码而不是登录密码
+
+#### 2. 配置邮件发送脚本
+
+**修改 Python 发送脚本**：
+```python
+#!/usr/bin/env python3
+
+import smtplib
+from email.mime.text import MIMEText
+from email.header import Header
+import ssl
+import os
+import datetime
+
+# 配置参数 - 请根据实际情况修改
+smtp_server = 'smtp.qq.com'
+smtp_port = 465
+sender = '421649822@qq.com'
+receiver = '421649822@qq.com'
+subject = '天烨食品机械公司每日行业情报报告'
+password = 'YOUR_AUTHORIZATION_CODE'  # 替换为你的 QQ 邮箱授权码
+
+# 检查是否有今天的报告
+report_file = f"/Users/jeff/clawd/reports/{datetime.date.today().strftime('%Y%m%d')}_report.txt"
+if not os.path.exists(report_file):
+    print(f"报告文件不存在: {report_file}")
+    content = "今日未生成行业情报报告，请检查系统运行状态。"
+else:
+    with open(report_file, 'r', encoding='utf-8') as f:
+        content = f.read()
+
+# 创建邮件对象
+message = MIMEText(content, 'plain', 'utf-8')
+message['From'] = Header(sender, 'utf-8')
+message['To'] = Header(receiver, 'utf-8')
+message['Subject'] = Header(subject, 'utf-8')
+
+try:
+    context = ssl.create_default_context()
+    with smtplib.SMTP_SSL(smtp_server, smtp_port, context=context) as server:
+        server.set_debuglevel(1)
+        server.login(sender, password)
+        server.sendmail(sender, receiver, message.as_string())
+        print('邮件发送成功')
+        
+        with open('/Users/jeff/clawd/logs/mail_sent.log', 'a', encoding='utf-8') as f:
+            f.write(f"Report sent to {receiver} at {datetime.datetime.now()}\n")
+            
+except Exception as e:
+    print('邮件发送失败')
+    print(f'错误信息: {e}')
+    
+    with open('/Users/jeff/clawd/logs/mail_error.log', 'a', encoding='utf-8') as f:
+        f.write(f"Failed to send report to {receiver} at {datetime.datetime.now()}: {str(e)}\n")
+```
+
+**修改 shell 发送脚本**：
+```bash
+#!/bin/bash
+
+# 天烨食品机械公司每日行业情报报告邮件发送脚本
+
+# 配置参数
+RECIPIENT="421649822@qq.com"
+SUBJECT="天烨食品机械公司每日行业情报报告"
+SEND_TIME="08:00"
+AUTH_CODE="YOUR_AUTHORIZATION_CODE"  # 替换为你的 QQ 邮箱授权码
+
+# 检查是否有今天的报告
+REPORT_FILE="/Users/jeff/clawd/reports/$(date +%Y%m%d)_report.txt"
+if [ ! -f "$REPORT_FILE" ]; then
+    echo "报告文件不存在: $REPORT_FILE"
+    CONTENT="今日未生成行业情报报告，请检查系统运行状态。"
+else
+    CONTENT=$(cat "$REPORT_FILE")
+fi
+
+# 使用 Python 发送邮件
+python3 <<END
+import smtplib
+from email.mime.text import MIMEText
+from email.header import Header
+import ssl
+import datetime
+
+smtp_server = 'smtp.qq.com'
+smtp_port = 465
+sender = '421649822@qq.com'
+receiver = '$RECIPIENT'
+subject = '$SUBJECT'
+password = '$AUTH_CODE'
+content = '''$CONTENT'''
+
+message = MIMEText(content, 'plain', 'utf-8')
+message['From'] = Header(sender, 'utf-8')
+message['To'] = Header(receiver, 'utf-8')
+message['Subject'] = Header(subject, 'utf-8')
+
+try:
+    context = ssl.create_default_context()
+    with smtplib.SMTP_SSL(smtp_server, smtp_port, context=context) as server:
+        server.set_debuglevel(1)
+        server.login(sender, password)
+        server.sendmail(sender, receiver, message.as_string())
+        print('邮件发送成功')
+        
+        with open('/Users/jeff/clawd/logs/mail_sent.log', 'a', encoding='utf-8') as f:
+            f.write(f"Report sent to {receiver} at {datetime.datetime.now()}\n")
+            
+except Exception as e:
+    print('邮件发送失败')
+    print(f'错误信息: {e}')
+    
+    with open('/Users/jeff/clawd/logs/mail_error.log', 'a', encoding='utf-8') as f:
+        f.write(f"Failed to send report to {receiver} at {datetime.datetime.now()}: {str(e)}\n")
+END
+```
+
+#### 3. 测试邮件发送功能
+
+完成配置后，运行以下命令测试邮件发送：
+
+```bash
+cd /Users/jeff/clawd
+# 测试邮件发送
+python3 send_email.py
+
+# 或者使用 shell 脚本
+./send_email.sh
+```
+
+#### 4. 更新 cron 定时任务
+
+如果使用 cron 定时任务，确保使用正确的脚本路径：
+
+```
+0 8 * * * /usr/bin/env python3 /Users/jeff/clawd/send_email.py >> /Users/jeff/clawd/logs/cron_email.log 2>&1
+```
+
+### 注意事项
+1. 请确保替换 `YOUR_AUTHORIZATION_CODE` 为你自己的 QQ 邮箱授权码
+2. 不要在代码中硬编码你的密码
+3. 定期检查邮件发送日志，确保功能正常工作
+4. 如果仍然失败，请检查 QQ 邮箱的安全设置和授权码是否有效
